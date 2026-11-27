@@ -43,4 +43,8 @@ bool isProbeRequest(int argc, char *argv[]);
 // Body of probe mode. Returns the process exit code.
 int runProbe();
 
+// True inside WSL, from the kernel's release string. Also decides the title
+// bar's default: WSLg's compositor frames windows itself.
+bool runningUnderWsl();
+
 }  // namespace GraphicsSetup
