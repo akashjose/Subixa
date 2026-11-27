@@ -177,10 +177,26 @@ Item {
     }
 
     WheelHandler {
+        id: seekWheel
         enabled: bar.enabled_
-        onWheel: (event) => bar.seekRequested(
-                     Math.max(0, Math.min(bar.duration,
-                              bar.position + (event.angleDelta.y > 0 ? 5 : -5))))
+        // Touchpads as well as mice: Qt on Wayland can attribute a mouse wheel
+        // to the seat's touchpad device, and the default declines it.
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+
+        // 5 s per notch of 120 units. A trackpad sends many small deltas
+        // instead, so they are accumulated and spent a notch at a time, the
+        // way the volume wheel over the picture does it.
+        property real pending: 0
+
+        onWheel: (event) => {
+            seekWheel.pending += event.angleDelta.y
+            var notches = Math.trunc(seekWheel.pending / 120)
+            if (notches === 0)
+                return
+            seekWheel.pending -= notches * 120
+            bar.seekRequested(Math.max(0, Math.min(bar.duration,
+                                                   bar.position + notches * 5)))
+        }
     }
 
     // ---- hover preview -------------------------------------------------

@@ -1691,6 +1691,11 @@ ApplicationWindow {
                     // this is bounded by the picture.
                     WheelHandler {
                         id: volumeWheel
+                        // Touchpads too, and not only for trackpads: Qt on
+                        // Wayland can report a mouse wheel as coming from the
+                        // seat's touchpad device, and the default (mice only)
+                        // then declines every notch.
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
 
                         // A mouse notch is 120 units, but a trackpad and a
                         // high-resolution mouse send a stream of much smaller
