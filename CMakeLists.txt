@@ -279,6 +279,8 @@ set(SUBIXA_QML_FILES
     qml/ui/SectionCard.qml
     qml/ui/FormRow.qml
     qml/ui/ColorSwatch.qml
+    qml/ui/TitleBar.qml
+    qml/ui/WindowResizeEdges.qml
 )
 
 qt_add_executable(subixa

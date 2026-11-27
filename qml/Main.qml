@@ -21,6 +21,7 @@ ApplicationWindow {
     readonly property int splitHandleWidth: 8
     width: root.defaultPictureWidth + root.defaultPanelWidth + root.splitHandleWidth
     height: root.defaultPictureHeight + transportBar.implicitHeight
+            + (root.ownTitleBar ? Theme.size.titleBarHeight : 0)
     minimumWidth: 680
     minimumHeight: 420
     visible: true
@@ -31,6 +32,23 @@ ApplicationWindow {
            ? "Subixa"
            : root.fileLabel(root.currentFile) + " — Subixa"
     color: Theme.color.bgBase
+
+    // Subixa's own title bar, or the platform's frame. Frameless rather than
+    // decorated-and-hidden, so on Wayland Qt's decoration plugin is not loaded
+    // at all and its light outline goes with it.
+    readonly property bool ownTitleBar: prefs.titleBar === "subixa"
+                                        || (prefs.titleBar === "auto"
+                                            && ownTitleBarByDefault)
+    flags: root.ownTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+
+    // ApplicationWindow lays the header out above the content and takes its
+    // height from the content area, so every sizing function that measures
+    // root.height - video.height counts it without being told.
+    header: TitleBar {
+        window: root
+        title: root.title
+        visible: root.ownTitleBar && !root.fullscreen
+    }
 
     // Playback lives in C++ and is created in main() before the QML engine, so
     // it outlives the video item and its render context. See MpvEngine.
@@ -84,6 +102,9 @@ ApplicationWindow {
         property int savedPictureWidth: -1
         property int savedPictureHeight: -1
         property bool announceResize: true
+        // "auto", "subixa" or "system". Auto resolves per platform in main():
+        // see ownTitleBarByDefault there.
+        property string titleBar: "auto"
 
         property int panelWidth: root.defaultPanelWidth
         property bool panelVisible: true
@@ -1502,6 +1523,7 @@ ApplicationWindow {
         minimumHeight: 320
         title: "Subtitles — Subixa"
         color: Theme.color.bgSurface
+        flags: root.ownTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         visible: root.panelDetached && root.visible
         // Closing the window is the same statement as pressing Dock.
         onClosing: {
@@ -1516,10 +1538,33 @@ ApplicationWindow {
             }
         }
 
+        TitleBar {
+            id: panelTitleBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            window: panelWindow
+            title: panelWindow.title
+            // Closing it docks it, and a minimised browser is one nobody can
+            // find again from the main window.
+            showMinimize: false
+            visible: root.ownTitleBar
+        }
+
         Loader {
             id: detachedPanel
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.top: panelTitleBar.visible ? panelTitleBar.bottom : parent.top
             sourceComponent: root.panelDetached ? panelComponent : null
+        }
+
+        WindowResizeEdges {
+            anchors.fill: parent
+            z: 1000
+            window: panelWindow
+            active: root.ownTitleBar
         }
     }
 
@@ -1843,6 +1888,16 @@ ApplicationWindow {
             visible: root.panelVisible && !root.panelDetached
             sourceComponent: visible ? panelComponent : null
         }
+    }
+
+    // Above everything, the header included: the top edge of the window is the
+    // title bar's top edge.
+    WindowResizeEdges {
+        parent: root.Overlay.overlay
+        anchors.fill: parent
+        z: 1000
+        window: root
+        active: root.ownTitleBar
     }
 
     // The transport bar itself, parented to whichever slot is live. In a window

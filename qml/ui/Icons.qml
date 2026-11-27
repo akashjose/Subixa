@@ -75,6 +75,13 @@ QtObject {
         "plus":          { s: "M12 5v14M5 12h14" },
         "minus":         { s: "M5 12h14" },
 
+        // ---- window controls: thinner geometry, centred on the grid ----
+        "window-minimize": { s: "M6 12h12" },
+        "window-maximize": { s: "M6.5 6.5h11v11h-11z" },
+        // Restore: the front window, and the corner of the one behind it.
+        "window-restore":  { s: "M5.5 9h9.5v9.5H5.5zM9 9V5.5h9.5V15H15" },
+        "window-close":    { s: "M7 7l10 10M17 7 7 17" },
+
         // ---- features ----
         "settings":      { s: "M4 6.5h8M16 6.5h4M4 12h4M12 12h8M4 17.5h9M17 17.5h3M14 4.3v4.4M10 9.8v4.4M15 15.3v4.4" },
         "gauge":         { s: "M3.6 17.5a9 9 0 1 1 16.8 0M12 12.4l4.4-4" },

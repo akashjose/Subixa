@@ -945,6 +945,21 @@ Window {
                     }
 
                     FormRow {
+                        label: "Title bar"
+                        help: "Subixa draws one in its own colours. System uses "
+                              + "the desktop's frame instead. Auto picks Subixa's "
+                              + "on Linux, and the system frame on Windows and "
+                              + "WSL, where the system's snapping features need it."
+                        Segmented {
+                            options: [{ label: "Auto", value: "auto" },
+                                      { label: "Subixa", value: "subixa" },
+                                      { label: "System", value: "system" }]
+                            value: win.prefs.titleBar
+                            onActivated: (v) => win.prefs.titleBar = v
+                        }
+                    }
+
+                    FormRow {
                         label: "Text rendering"
                         help: win.mpv.glyphRenderingSuspect
                               ? "Auto has selected compatibility: this graphics "
