@@ -307,12 +307,21 @@ ApplicationWindow {
         prefs.panelVisible = root.panelVisible
         prefs.panelDetached = root.panelDetached
         prefs.panelWidth = dockedPanel.SplitView.preferredWidth
-        if (root.panelDetached) {
-            prefs.detachedX = panelWindow.x
-            prefs.detachedY = panelWindow.y
-            prefs.detachedWidth = panelWindow.width
-            prefs.detachedHeight = panelWindow.height
-        }
+        if (root.panelDetached)
+            root.rememberDetachedGeometry()
+    }
+
+    // The detached browser's geometry, kept whenever that window is about to
+    // go: on quit, and on docking -- which hides the window without closing
+    // it, so a resize made there was otherwise lost at the first dock.
+    // Windowed only, for the same reason as the main window.
+    function rememberDetachedGeometry() {
+        if (panelWindow.visibility !== Window.Windowed)
+            return
+        prefs.detachedX = panelWindow.x
+        prefs.detachedY = panelWindow.y
+        prefs.detachedWidth = panelWindow.width
+        prefs.detachedHeight = panelWindow.height
     }
 
     // ---- services -------------------------------------------------------
@@ -923,6 +932,8 @@ ApplicationWindow {
     // true the moment the panel does, which is the whole reason the picture is
     // the anchor.
     function setPanelShown(visible, detached) {
+        if (root.panelDetached && !detached)
+            root.rememberDetachedGeometry()
         var before = root.dockedPanelSpan()
         root.panelVisible = visible
         root.panelDetached = detached
@@ -1517,6 +1528,8 @@ ApplicationWindow {
     // whole track on another is the arrangement this feature exists for.
     Window {
         id: panelWindow
+        // For the headless harness, which resizes it and docks it.
+        objectName: "detachedPanelWindow"
         width: prefs.detachedWidth
         height: prefs.detachedHeight
         minimumWidth: 280
