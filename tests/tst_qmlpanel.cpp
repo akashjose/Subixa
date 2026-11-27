@@ -74,6 +74,7 @@ private slots:
     void subtitleToggleOffOpensOnTheDefaultTrack();
     void speakerNamesShowWhenTheTrackCarriesThem();
     void detachingKeepsTheViewState();
+    void dockingKeepsTheDetachedSize();
     void rowHeightFollowsItsTextBothWays();
     void themeReachesBothWindows();
 
@@ -659,6 +660,34 @@ void TstQmlPanel::detachingKeepsTheViewState()
     QCOMPARE(named(m_root, "trackTabs")->property("currentIndex").toInt(), 1);
     QCOMPARE(named(m_root, "searchField")->property("text").toString(),
              QStringLiteral("albatross"));
+}
+
+// Docking hides the detached window rather than closing it, so nothing on the
+// way out of it saved its size, and the quit-time save skips a docked panel. A
+// resize made there was lost at the first dock.
+void TstQmlPanel::dockingKeepsTheDetachedSize()
+{
+    QVERIFY(openFixture(QStringLiteral("subs.mkv")));
+
+    QVERIFY(QMetaObject::invokeMethod(m_root, "setPanelShown",
+                                      Q_ARG(QVariant, true), Q_ARG(QVariant, true)));
+    QTRY_VERIFY(panel() != nullptr);
+
+    QObject *window = named(m_root, "detachedPanelWindow");
+    QVERIFY(window);
+    QTRY_VERIFY(window->property("visible").toBool());
+    window->setProperty("width", 733);
+    window->setProperty("height", 911);
+    QTRY_COMPARE(window->property("width").toInt(), 733);
+
+    QVERIFY(QMetaObject::invokeMethod(m_root, "setPanelShown",
+                                      Q_ARG(QVariant, true), Q_ARG(QVariant, false)));
+    QTRY_VERIFY(!m_root->property("panelDetached").toBool());
+
+    QObject *prefs = m_root->property("prefsStore").value<QObject *>();
+    QVERIFY(prefs);
+    QCOMPARE(prefs->property("detachedWidth").toInt(), 733);
+    QCOMPARE(prefs->property("detachedHeight").toInt(), 911);
 }
 
 // A row must be as tall as its cue needs *now*, not as tall as the tallest
