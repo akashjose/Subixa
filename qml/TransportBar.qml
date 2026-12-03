@@ -29,6 +29,10 @@ Rectangle {
     property var audioTracks: []
     property var subtitleTracks: []
     property var trackLabeller: null
+    // The SceneManager, and which of its layers the seek bar draws: "both",
+    // "cuts", "activity" or "none".
+    property var scenes: null
+    property string sceneDisplay: "both"
 
     signal action(string id)
     signal seekRequested(real seconds)
@@ -83,6 +87,12 @@ Rectangle {
             chapters: bar.mpv.chapters
             loopStart: bar.mpv.loopStart
             loopEnd: bar.mpv.loopEnd
+            cuts: bar.scenes ? bar.scenes.cuts : []
+            cutsProvisional: bar.scenes ? bar.scenes.provisional : false
+            showCuts: bar.sceneDisplay === "both" || bar.sceneDisplay === "cuts"
+            activity: bar.scenes ? bar.scenes.activity : []
+            activitySeconds: bar.scenes ? bar.scenes.activityBucketSeconds : 0
+            showActivity: bar.sceneDisplay === "both" || bar.sceneDisplay === "activity"
             overVideo: bar.overVideo
             // The hover preview shows the line spoken at that point. One binary
             // search per mouse move over cues already in memory -- and the

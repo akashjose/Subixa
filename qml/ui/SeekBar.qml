@@ -6,8 +6,8 @@ import Subixa
 
 // The seek bar, full-bleed across the top of the transport.
 //
-// Not a Slider. It carries five overlaid layers -- groove, buffered range,
-// elapsed, marks, thumb -- plus a hover preview, and a Slider can express the
+// Not a Slider. It carries seven overlaid layers -- activity, groove, buffered
+// range, elapsed, chapter marks, scene cuts, thumb -- plus a hover preview, and a Slider can express the
 // first and the last of those. Full-bleed matters too: the stock control had to
 // negotiate horizontal space with nine other controls in the same row, which is
 // why it needed a 150px minimum, and 150px over a two-hour film is 48 seconds
@@ -21,6 +21,17 @@ Item {
     property var chapters: []
     property real loopStart: -1
     property real loopEnd: -1
+    // Scene changes, in seconds. While `cutsProvisional` they are only the
+    // keyframes of the quick first pass, and drawn fainter.
+    property var cuts: []
+    property bool cutsProvisional: false
+    property bool showCuts: true
+    // How busy the picture is, 0-1 per bucket of activitySeconds from the
+    // start. Drawn behind the groove, so a fight or a chase is visible as a
+    // swelling in the strip before anyone scrubs to it.
+    property var activity: []
+    property real activitySeconds: 0
+    property bool showActivity: true
     // Optional: given a position in seconds, return the subtitle line there, or
     // "" for none. Shown in the hover preview -- the thing that makes this
     // player's seek bar worth more than anyone else's to someone reading along.
@@ -51,6 +62,47 @@ Item {
         const h = Math.floor(t / 3600)
         const two = (n) => (n < 10 ? "0" : "") + n
         return (h > 0 ? h + ":" + two(m) : m) + ":" + two(s)
+    }
+
+    // ---- activity ----------------------------------------------------
+    // A Canvas rather than a Repeater: 480 bars as items is 480 scene-graph
+    // nodes redrawn on every hover, and this changes only when the data, the
+    // width or the scheme does.
+    Canvas {
+        id: activityStrip
+        anchors.fill: parent
+        visible: bar.showActivity && bar.duration > 0 && bar.activity.length > 0
+        readonly property color fill: bar.overVideo ? Theme.color.onVideoBuffer
+                                    : bar.active ? Theme.color.accentDisabled
+                                    : Theme.color.accentSubtle
+
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            if (!visible)
+                return
+            const values = bar.activity
+            const step = bar.activitySeconds / bar.duration * width
+            const mid = height / 2
+            // The quietest bar is as tall as the groove, so the strip never
+            // pokes out of it where nothing is happening.
+            const base = Theme.stroke.track / 2
+            const reach = mid - base
+            ctx.fillStyle = fill
+            for (let i = 0; i < values.length; ++i) {
+                const half = base + values[i] * reach
+                ctx.fillRect(i * step, mid - half, Math.max(1, step), 2 * half)
+            }
+        }
+
+        onFillChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onVisibleChanged: requestPaint()
+        Connections {
+            target: bar
+            function onActivityChanged() { activityStrip.requestPaint() }
+            function onDurationChanged() { activityStrip.requestPaint() }
+        }
     }
 
     // ---- track -------------------------------------------------------
@@ -108,6 +160,47 @@ Item {
             width: 2
             height: bar.active ? Theme.stroke.trackHover : Theme.stroke.track
             color: bar.overVideo ? Theme.color.onVideoMark : Theme.color.borderStrong
+        }
+    }
+
+    // ---- scene cuts ---------------------------------------------------
+    // Hundreds of them in a film, so a Canvas for the same reason as the
+    // activity strip. Shown on hover only once they get dense: a cut every
+    // three pixels is a grey bar, not information.
+    Canvas {
+        id: cutMarks
+        anchors.fill: parent
+        readonly property bool dense: bar.cuts.length * 6 > width
+        visible: bar.showCuts && bar.duration > 0 && bar.cuts.length > 0
+                 && (bar.active || !dense)
+        opacity: bar.cutsProvisional ? 0.5 : 1
+        readonly property color mark: bar.overVideo ? Theme.color.onVideoMark
+                                                    : Theme.color.borderStrong
+        readonly property real markHeight:
+            (bar.active ? Theme.stroke.trackHover : Theme.stroke.track) + 2 * Theme.space.xxs
+
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            if (!visible)
+                return
+            ctx.fillStyle = mark
+            const top = (height - markHeight) / 2
+            const cuts = bar.cuts
+            for (let i = 0; i < cuts.length; ++i) {
+                const x = Math.round(cuts[i] / bar.duration * width)
+                ctx.fillRect(x, top, Theme.stroke.hairline, markHeight)
+            }
+        }
+
+        onMarkChanged: requestPaint()
+        onMarkHeightChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onVisibleChanged: requestPaint()
+        Connections {
+            target: bar
+            function onCutsChanged() { cutMarks.requestPaint() }
+            function onDurationChanged() { cutMarks.requestPaint() }
         }
     }
 

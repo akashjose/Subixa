@@ -16,6 +16,8 @@
 #   shifted.mp4   video at 1 h but subtitles still at 0 -- must NOT rebase
 #   sidecar.mp4   no embedded subs; .srt/.ass/.fr.srt files sit next to it
 #   huge.mp4      200k-cue ASS sidecar, for checking the parse stays off the GUI
+#   cuts.mkv      four 2 s shots back to back: scene changes at 2, 4 and 6 s
+#   cuts-shifted.mkv  the same, starting 1 h in -- cuts must still read 2, 4, 6
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -69,6 +71,21 @@ cp "$CLIP" sidecar.mp4
 cp styled.ass sidecar.ass      # no language tag in the name
 cp en.srt sidecar.srt          # ditto
 cp fr.srt sidecar.fr.srt       # language comes from the filename
+
+# Four sources that share nothing, so each join is a cut no sensitivity can
+# miss. The keyframe interval is longer than the clip, so the only keyframes
+# are the ones x264's own scene detection places.
+echo "cuts.mkv"
+ffmpeg "${q[@]}" -fflags +bitexact \
+    -f lavfi -i testsrc2=size=320x180:rate=25:duration=2 \
+    -f lavfi -i smptebars=size=320x180:rate=25:duration=2 \
+    -t 2 -f lavfi -i mandelbrot=size=320x180:rate=25 \
+    -f lavfi -i rgbtestsrc=size=320x180:rate=25:duration=2 \
+    -filter_complex "[0][1][2][3]concat=n=4:v=1:a=0,format=yuv420p" \
+    -c:v libx264 -g 250 -flags +bitexact cuts.mkv
+
+echo "cuts-shifted.mkv"
+ffmpeg "${q[@]}" -itsoffset 3600 -i cuts.mkv -map 0 -c copy cuts-shifted.mkv
 
 if [[ ${1:-} == --big ]]; then
     echo "huge.mp4 + huge.en.ass (200k cues)"

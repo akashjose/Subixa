@@ -27,6 +27,7 @@ Settings → Hotkeys:
 | ← / → | seek, Shift for 1 s; step size is a setting |
 | J / L | large seek |
 | Ctrl+← / Ctrl+→ | previous / next subtitle line |
+| H / ; | previous / next scene change |
 | ↑ / ↓ | volume, M mutes; the wheel over the picture does the same |
 | F, F11 | fullscreen |
 | Esc | leaves fullscreen, or minimises the window if it is not fullscreen |

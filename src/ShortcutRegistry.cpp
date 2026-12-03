@@ -44,6 +44,10 @@ const QVector<ShortcutRegistry::Action> &ShortcutRegistry::actions()
         {"cue-previous",    "Previous subtitle line",   "Seeking",  "Ctrl+Left",    true},
         {"chapter-next",    "Next chapter",             "Seeking",  "PgDown",       false},
         {"chapter-previous","Previous chapter",         "Seeking",  "PgUp",         false},
+        // Either side of J/K/L, so the home row reads scene, 10 s, pause,
+        // 10 s, scene. Comma and full stop stay free for frame stepping.
+        {"scene-next",      "Next scene change",        "Seeking",  ";",            false},
+        {"scene-previous",  "Previous scene change",    "Seeking",  "H",            false},
 
         // Audio
         {"volume-up",       "Volume up",                "Audio",    "Up",           false},

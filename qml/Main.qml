@@ -70,6 +70,7 @@ ApplicationWindow {
     readonly property var shortcutStore: keys
     readonly property var subtitleManager: subs
     readonly property var historyStore: history
+    readonly property var sceneStore: scenes
 
     // ---- persisted preferences -----------------------------------------
     // Written into the same QSettings file PlaybackHistory and ShortcutRegistry
@@ -151,6 +152,19 @@ ApplicationWindow {
         // reading material, not tooling.
         property bool showActors: true
         property bool followOffOnScroll: true
+
+        // Scene changes. The defaults are the measured best: the graphics card
+        // where it can decode the file, half the cores where it cannot, and
+        // the threshold checked against real cuts.
+        property bool scenesEnabled: true
+        // "auto" | "hardware" | "software"
+        property string sceneDecoder: "auto"
+        // "light" | "balanced" | "full"
+        property string sceneCpuUse: "balanced"
+        // "fewer" | "standard" | "more"
+        property string sceneSensitivity: "standard"
+        // "both" | "cuts" | "activity" | "none"
+        property string seekBarShows: "both"
     }
 
     // Subtitle appearance, applied to mpv rather than to the browser. Its own
@@ -338,7 +352,23 @@ ApplicationWindow {
         rowBackground: Theme.color.bgSurface
         // The tab is the whole selection -- currentTrack is derived from it --
         // so there is nothing else to set here.
-        onLoaded: root.onSubtitlesParsed()
+        onLoaded: {
+            root.onSubtitlesParsed()
+            // After the subtitles, not beside them: both read the whole file,
+            // and the browser is what someone opened the file for.
+            scenes.load(root.currentFile)
+        }
+    }
+
+    // Where the shots change, and how busy the picture is. Scanned in the
+    // background once per file and cached; see SceneScanner.
+    SceneManager {
+        id: scenes
+        objectName: "sceneManager"
+        enabled: prefs.scenesEnabled
+        decoderMode: prefs.sceneDecoder
+        cpuUse: prefs.sceneCpuUse
+        sensitivity: prefs.sceneSensitivity
     }
 
     PlaybackHistory {
@@ -477,6 +507,9 @@ ApplicationWindow {
         root.pendingSubtitleFiles = root.subtitlesForNextOpen
         root.subtitlesForNextOpen = []
 
+        // The outgoing film's cuts must not sit on the incoming one's seek bar
+        // while its subtitles parse.
+        scenes.clear()
         mpv.loadFile(path)
         subs.load(path)
     }
@@ -1086,6 +1119,7 @@ ApplicationWindow {
         // which half broke.
         function onFailed(reason) {
             root.notify("Subtitles: " + reason, "error", "Load a subtitle file…")
+            scenes.load(root.currentFile)
         }
     }
 
@@ -1150,7 +1184,7 @@ ApplicationWindow {
     function dispatch(id) {
         switch (id) {
         case "play-pause": case "play-pause-alt": mpv.togglePause(); break
-        case "stop": mpv.stop(); root.currentFile = ""; subs.clear(); break
+        case "stop": mpv.stop(); root.currentFile = ""; subs.clear(); scenes.clear(); break
         case "speed-up":
             mpv.setSpeed(mpv.speed + prefs.speedStep)
             root.osd(mpv.speed.toFixed(2) + "×"); break
@@ -1171,6 +1205,8 @@ ApplicationWindow {
         case "cue-previous": root.seekToAdjacentCue(-1); break
         case "chapter-next": root.stepChapter(1); break
         case "chapter-previous": root.stepChapter(-1); break
+        case "scene-next": root.stepScene(1); break
+        case "scene-previous": root.stepScene(-1); break
 
         case "volume-up":
             mpv.setVolume(mpv.volume + prefs.volumeStep)
@@ -1293,6 +1329,25 @@ ApplicationWindow {
         // startMsAt already carries the subtitle delay, so this lands where the
         // line is actually spoken rather than where it is stored.
         mpv.seek(lines.startMsAt(row) / 1000)
+    }
+
+    function stepScene(direction) {
+        if (!scenes.enabled) {
+            root.osd("Scene detection is off")
+            return
+        }
+        if (scenes.cuts.length === 0) {
+            root.osd(scenes.busy ? "Still finding scene changes…" : "No scene changes found")
+            return
+        }
+        var target = direction > 0 ? scenes.nextCut(mpv.position)
+                                   : scenes.previousCut(mpv.position)
+        if (target < 0) {
+            root.osd(direction > 0 ? "No later scene change" : "No earlier scene change")
+            return
+        }
+        mpv.seek(target)
+        root.osd("Scene change · " + subs.formatTimestamp(Math.round(target * 1000)))
     }
 
     function stepChapter(direction) {
@@ -1471,6 +1526,7 @@ ApplicationWindow {
             shortcuts: root.shortcutStore
             history: root.historyStore
             manager: root.subtitleManager
+            scenes: root.sceneStore
             qtVersion: qtRuntimeVersion
             onClosing: settingsLoader.active = false
             onSubtitleStyleChanged: root.applySubtitleStyle()
@@ -1928,6 +1984,8 @@ ApplicationWindow {
         mpv: root.mpv
         lines: root.linesModel
         playlist: root.queue
+        scenes: root.sceneStore
+        sceneDisplay: root.prefsStore.seekBarShows
         shortcuts: root.shortcutStore
         overVideo: root.fullscreen
         panelVisible: root.panelVisible
