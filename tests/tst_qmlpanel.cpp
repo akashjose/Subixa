@@ -69,6 +69,7 @@ private slots:
     void followOffLeavesTheViewAlone();
     void openingAFileQueuesItsFolder();
     void aDroppedSetBecomesTheQueue();
+    void seekingBetweenFilesIsNotAnError();
     void remembersTheTrackPerFile();
     void resumeToggleOffIgnoresAStoredPosition();
     void subtitleToggleOffOpensOnTheDefaultTrack();
@@ -469,6 +470,23 @@ void TstQmlPanel::aDroppedSetBecomesTheQueue()
     QVERIFY(parsed.wait(20000));
     QCOMPARE(m_root->property("currentFile").toString(), a);
     QCOMPARE(playlist->property("count").toInt(), 2);
+}
+
+void TstQmlPanel::seekingBetweenFilesIsNotAnError()
+{
+    // A held L runs off the end of one file into the next, and the key repeat
+    // lands while the next is loading. mpv refuses that seek; the player must
+    // not turn the refusal into an error banner.
+    QSignalSpy failed(m_mpv.get(), &MpvEngine::commandFailed);
+    QSignalSpy parsed(named(m_root, "subtitleManager"), SIGNAL(loaded()));
+    QMetaObject::invokeMethod(m_root, "openFile",
+                              Q_ARG(QVariant, queueFolderFile(QStringLiteral("ep1.mkv"))));
+    m_mpv->seekRelative(10);
+    m_mpv->seek(30);
+    QVERIFY(parsed.wait(20000));
+    for (const QList<QVariant> &call : std::as_const(failed))
+        qWarning() << "command failed:" << call;
+    QVERIFY(failed.isEmpty());
 }
 
 void TstQmlPanel::remembersTheTrackPerFile()

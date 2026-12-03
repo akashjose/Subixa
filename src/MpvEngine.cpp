@@ -415,6 +415,7 @@ void MpvEngine::handleMpvEvent(void *ev)
         // Reaching the end of a file is not news; failing to play one is. mpv
         // reports both through this event, distinguished only by the reason.
         auto *end = static_cast<mpv_event_end_file *>(event->data);
+        m_fileLoaded = false;
         if (end && end->reason == MPV_END_FILE_REASON_ERROR)
             emit playbackFailed(QString::fromUtf8(mpv_error_string(end->error)));
         break;
@@ -578,6 +579,9 @@ void MpvEngine::setOption(const QString &name, const QString &value)
 
 void MpvEngine::loadFile(const QString &file)
 {
+    // Now, not on mpv's START_FILE: that event arrives a moment later, and a
+    // key repeat in between would seek a file that is already going away.
+    m_fileLoaded = false;
     if (!m_renderReady) {
         m_pendingFile = file;
         return;
@@ -587,6 +591,7 @@ void MpvEngine::loadFile(const QString &file)
 
 void MpvEngine::stop()
 {
+    m_fileLoaded = false;
     command({QStringLiteral("stop")});
 }
 
@@ -684,6 +689,8 @@ QString seekArgument(double seconds)
 
 void MpvEngine::seek(double seconds)
 {
+    if (!seekable())
+        return;
     // "exact" rather than mpv's default keyframe seek: a subtitle browser that
     // seeks to the nearest keyframe lands on whatever line happens to be there,
     // which is the same bug as the truncation above wearing a different hat.
@@ -693,14 +700,28 @@ void MpvEngine::seek(double seconds)
 
 void MpvEngine::seekRelative(double seconds)
 {
+    if (!seekable())
+        return;
     // Left on the default precision: these are the arrow keys, where
     // responsiveness under a held repeat matters more than an exact frame.
     command({QStringLiteral("seek"), seekArgument(seconds),
              QStringLiteral("relative")});
 }
 
+bool MpvEngine::seekable() const
+{
+    // Between files mpv refuses every seek with "error running command". A
+    // held J or L reaches that window whenever it runs off the end of one
+    // file into the next, and the refusal is not an error worth a banner:
+    // there is simply nothing to seek yet. Resume-on-open seeks on
+    // fileLoaded, after this is true again.
+    return m_mpv && m_fileLoaded;
+}
+
 void MpvEngine::seekToChapter(int index)
 {
+    if (!seekable())
+        return;
     if (index < 0 || index >= m_chapters.size())
         return;
     seek(m_chapters.at(index).toMap().value(QStringLiteral("time")).toDouble());
