@@ -69,6 +69,7 @@ private slots:
     void followOffLeavesTheViewAlone();
     void openingAFileQueuesItsFolder();
     void aDroppedSetBecomesTheQueue();
+    void openWithFoldersQueuesTheirMedia();
     void seekingBetweenFilesIsNotAnError();
     void remembersTheTrackPerFile();
     void resumeToggleOffIgnoresAStoredPosition();
@@ -470,6 +471,33 @@ void TstQmlPanel::aDroppedSetBecomesTheQueue()
     QVERIFY(parsed.wait(20000));
     QCOMPARE(m_root->property("currentFile").toString(), a);
     QCOMPARE(playlist->property("count").toInt(), 2);
+}
+
+void TstQmlPanel::openWithFoldersQueuesTheirMedia()
+{
+    // What a file manager's Open With passes for two selected folders: the
+    // folders themselves, as arguments. A drop expanded them; this path did
+    // not, and said "nothing playable".
+    const QString showA = m_home.filePath(QStringLiteral("showA"));
+    const QString showB = m_home.filePath(QStringLiteral("showB"));
+    QDir().mkpath(showA);
+    QDir().mkpath(showB);
+    const QString a1 = showA + QStringLiteral("/a1.mkv");
+    const QString a2 = showA + QStringLiteral("/a2.mkv");
+    const QString b1 = showB + QStringLiteral("/b1.mkv");
+    for (const QString &copy : {a1, a2, b1})
+        QVERIFY(QFile::copy(fixture(QStringLiteral("subs.mkv")), copy));
+
+    QSignalSpy parsed(named(m_root, "subtitleManager"), SIGNAL(loaded()));
+    const QStringList folders{showA, showB};
+    QVERIFY(QMetaObject::invokeMethod(m_root, "openFiles",
+                                      Q_ARG(QVariant, QVariant(folders))));
+    QVERIFY(parsed.wait(20000));
+
+    QObject *playlist = named(m_root, "playlist");
+    QVERIFY(playlist);
+    QCOMPARE(playlist->property("files").toStringList(), (QStringList{a1, a2, b1}));
+    QCOMPARE(m_root->property("currentFile").toString(), a1);
 }
 
 void TstQmlPanel::seekingBetweenFilesIsNotAnError()

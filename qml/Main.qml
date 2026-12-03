@@ -517,14 +517,24 @@ ApplicationWindow {
     function openFiles(paths) {
         if (!paths || paths.length === 0)
             return
-        if (paths.length === 1) {
-            root.openFile(paths[0])
+        // A folder is the media inside it, whichever way it arrived. Open With
+        // in a file manager hands folders over as arguments, and without this
+        // only a drop expanded them: the same ten folders played when dropped
+        // and were "nothing playable" when opened. Expanded before the count
+        // is taken, so a folder holding one film opens like that one file.
+        var files = playlist.expand(paths)
+        if (files.length === 0) {
+            root.notify("Nothing playable in those folders", "error")
+            return
+        }
+        if (files.length === 1) {
+            root.openFile(files[0])
             return
         }
         // Several files are a queue in the order they were given, not one file
         // and a shrug. The order is kept rather than sorted: someone who names
         // three files in a particular order meant that order.
-        playlist.setFiles(paths)
+        playlist.setFiles(files)
         // setFiles is where a queue is filtered, so several files that are none
         // of them media leave nothing behind and openFile would return without a
         // word. Saying so here, because opening something and having nothing
