@@ -18,10 +18,19 @@ import Subixa
 // is what keeps edge snapping, tiling, workspace drags and the compositor's own
 // edge resistance working: to the window manager the drag is indistinguishable
 // from one that started on a native frame.
+//
+// On Windows the window keeps its system frame and NativeFrame takes the
+// caption away underneath it, so there the system does the moving, resizing
+// and snapping itself and the handlers below never see a press.
 Rectangle {
     id: control
 
     required property Window window
+    // Whether the window's caption is this bar's, as opposed to the bar merely
+    // being visible. A fullscreen window hides the bar and still owns the
+    // caption, and handing it back to the system would rebuild the frame on
+    // every switch.
+    property bool owned: control.visible
     property string title: ""
     // The detached browser has no use for minimise: it is closed to dock it.
     property bool showMinimize: true
@@ -38,6 +47,18 @@ Rectangle {
             control.window.showNormal()
         else
             control.window.showMaximized()
+    }
+
+    NativeFrame {
+        id: nativeFrame
+        window: control.window
+        active: control.owned
+        caption: control
+        systemMenuButton: appIcon
+        minimizeButton: minimizeControl
+        maximizeButton: maximizeControl
+        closeButton: closeControl
+        onMaximizeClicked: if (control.showMaximize) control.toggleMaximized()
     }
 
     // Behind the buttons, so a press on a button is the button's. A handler on
@@ -65,6 +86,21 @@ Rectangle {
         anchors.rightMargin: Theme.space.xs
         spacing: Theme.space.xxs
 
+        // The application icon, on every platform, so the bar reads the same
+        // everywhere. On Windows it is also the system menu, as on a native
+        // caption: NativeFrame reports it to Windows as HTSYSMENU.
+        Image {
+            id: appIcon
+            Layout.preferredWidth: Theme.size.titleBarIcon
+            Layout.preferredHeight: Theme.size.titleBarIcon
+            Layout.rightMargin: Theme.space.sm
+            source: "qrc:/icons/subixa.svg"
+            sourceSize.width: Theme.size.titleBarIcon * Screen.devicePixelRatio
+            sourceSize.height: Theme.size.titleBarIcon * Screen.devicePixelRatio
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+        }
+
         AppText {
             Layout.fillWidth: true
             text: control.title
@@ -81,6 +117,7 @@ Rectangle {
         }
 
         IconButton {
+            id: minimizeControl
             visible: control.showMinimize
             size: Theme.size.iconButtonSm
             iconName: "window-minimize"
@@ -90,15 +127,21 @@ Rectangle {
         }
 
         IconButton {
+            id: maximizeControl
             visible: control.showMaximize
             size: Theme.size.iconButtonSm
             iconName: control.maximized ? "window-restore" : "window-maximize"
-            tooltip: control.maximized ? "Restore" : "Maximise"
+            // On Windows the system draws Snap Layouts here instead of a tooltip.
+            tooltip: nativeFrame.active && nativeFrame.supported
+                     ? "" : (control.maximized ? "Restore" : "Maximise")
+            externalHover: nativeFrame.maximizeHovered
+            externalPress: nativeFrame.maximizePressed
             focusPolicy: Qt.NoFocus
             onClicked: control.toggleMaximized()
         }
 
         IconButton {
+            id: closeControl
             size: Theme.size.iconButtonSm
             iconName: "window-close"
             variant: "danger"

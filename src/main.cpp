@@ -224,15 +224,17 @@ int main(int argc, char *argv[])
     // against.
     engine.rootContext()->setContextProperty(QStringLiteral("qtRuntimeVersion"),
                                              QString::fromLatin1(qVersion()));
-    // Whether "Auto" means Subixa's own title bar. Only on native Linux, where
-    // the frame is otherwise Qt's decoration plugin under Wayland, or an X11
-    // frame that ignores the theme. On Windows a frameless window gives up the
-    // system's snap layouts, and WSLg's compositor draws its own frame, so both
-    // keep the system one unless the user asks.
+    // Whether "Auto" means Subixa's own title bar. On native Linux the frame is
+    // otherwise Qt's decoration plugin under Wayland, or an X11 frame that
+    // ignores the theme. On Windows the window keeps its system frame and
+    // NativeFrame takes only the caption away, so Snap Layouts and the rest
+    // still work. WSLg's compositor draws its own frame, so WSL keeps the
+    // system one unless the user asks.
     const QString platform = QGuiApplication::platformName();
     const bool ownTitleBarByDefault =
-        (platform == QLatin1String("wayland") || platform == QLatin1String("xcb"))
-        && !GraphicsSetup::runningUnderWsl();
+        platform == QLatin1String("windows")
+        || ((platform == QLatin1String("wayland") || platform == QLatin1String("xcb"))
+            && !GraphicsSetup::runningUnderWsl());
     engine.rootContext()->setContextProperty(QStringLiteral("ownTitleBarByDefault"),
                                              ownTitleBarByDefault);
 

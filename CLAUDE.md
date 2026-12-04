@@ -107,6 +107,7 @@ src/PlaybackHistory.{h,cpp}   per-file resume positions and remembered tracks
 src/SettingsService.{h,cpp}   the settings file's owner: version, migration, pruning
 src/Playlist.{h,cpp}          what plays next: the folder as a queue
 src/GraphicsSetup.{h,cpp}     picks a GL driver before Qt makes a context
+src/NativeFrame.{h,cpp}       Windows: the system frame with Subixa's title bar in its caption
 qml/Main.qml                  the window: services, actions, layout, file lifecycle
 qml/Theme.qml                 the design system, as a singleton
 qml/ui/*.qml                  the control library, replacing the Basic style

@@ -38,6 +38,7 @@ src/MpvVideoItem.{h,cpp}      the video surface: owns only the render context an
 src/PaintedText.{h,cpp}       text via QPainter, for drivers that miscolour glyphs
 src/main.cpp                  OpenGL RHI, the Basic style, the engine, and argv parsing
 src/GraphicsSetup.{h,cpp}     picks a GL driver before Qt makes a context, probing first
+src/NativeFrame.{h,cpp}       Windows: the system frame with Subixa's title bar in its caption
 src/SettingsService.{h,cpp}   the settings file's owner: schema version, migration, pruning
 src/ShortcutRegistry.{h,cpp}  every keyboard action, its default, and any rebinding
 src/SubtitleTypes.h           SubtitleLine / SubtitleTrack plain structs
@@ -155,21 +156,43 @@ plus `qt_import_qml_plugins`.
 llvmpipe. Every elevation level therefore defines a distinct surface colour *and* border as
 well as a shadow — the UI has to be complete without a single one of them.
 
-**The title bar is drawn by Subixa on native Linux** (`ui/TitleBar.qml`,
-`ui/WindowResizeEdges.qml`), for both the main window and the detached browser. GNOME on
-Wayland draws no frames, so without this Qt supplies one from its decoration plugin: a
-title bar that ignores `Theme`, and a light 1px outline round the window that makes a
-snapped window look a pixel short of the screen edge. Both windows go frameless instead,
-and the plugin is never loaded. Moving and resizing go through `startSystemMove()` and
+**The title bar is drawn by Subixa on native Linux and Windows** (`ui/TitleBar.qml`),
+for both the main window and the detached browser. It starts with the application icon on
+both platforms. The two get there in different ways, because the frame each one replaces
+does different work.
+
+On Linux both windows go frameless (`ui/WindowResizeEdges.qml` supplies the resize zones).
+GNOME on Wayland draws no frames, so without this Qt supplies one from its decoration
+plugin: a title bar that ignores `Theme`, and a light 1px outline round the window that
+makes a snapped window look a pixel short of the screen edge. Frameless, the plugin is
+never loaded. Moving and resizing go through `startSystemMove()` and
 `startSystemResize()`, never by following the pointer, so the compositor still runs the
-drag and snapping and tiling behave as they do for a native frame.
+drag and snapping and tiling behave as they do for a native frame. A frameless window has
+no outside margin to resize from, so the resize zones sit inside the window, 4px over the
+content, and switch off while maximised or fullscreen.
+
+On Windows the windows are *not* frameless, because a frameless window there loses Snap
+Layouts, the minimise and maximise animations, the system menu and native resizing.
+Instead `NativeFrame` (`src/NativeFrame.{h,cpp}`), a native event filter the title bar
+instantiates, takes the caption away underneath an ordinary window. `WM_NCCALCSIZE` hands
+the caption's strip to the client area, and keeps the left, right and bottom borders,
+which are the invisible resize margins and what DWM hangs the shadow and rounded corners
+on. `WM_NCHITTEST` then describes the QML bar to Windows: a top resize strip, `HTCAPTION`
+for the bar, `HTSYSMENU` for the icon, and `HTMAXBUTTON` for the maximise button. The last
+is what opens Snap Layouts on hover. It also means Windows owns the pointer over that
+button, so `NativeFrame` passes its hover and press to the QML button and runs the click
+itself. It consumes the press, captures the mouse to see the release, and acts only if the
+release lands back on the button.
+
+Qt stays consistent through this because it measures its frame margins from the real
+window and client rectangles. Qt 6.11's own `Qt::ExpandedClientAreaHint` looks like the
+same feature and is not usable on Windows: it lays the content out 6px wider than the
+client area it leaves, which clips the close button, and it reports every point as client
+area, so none of the native behaviour survives.
 
 Settings → Interface → Title bar picks Auto, Subixa or System. Auto means Subixa's own on
-native Linux (`wayland` or `xcb`) and the system frame on Windows and WSL; `main()`
-decides this and passes it as `ownTitleBarByDefault`. On Windows a frameless window loses
-Snap Layouts unless it also handles `WM_NCHITTEST`, and WSLg's compositor draws its own
-frame. A frameless window has no outside margin to resize from, so the resize zones sit
-inside the window, 4px over the content, and switch off while maximised or fullscreen.
+native Linux (`wayland` or `xcb`) and Windows, and the system frame on WSL, whose
+compositor draws its own; `main()` decides this and passes it as `ownTitleBarByDefault`.
 
 **The subtitle row is the one component with a written brief**: easy to follow, not
 distracting. Four decisions carry it, and they are in `SubtitleRow.qml`'s header comment —
