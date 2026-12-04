@@ -155,6 +155,22 @@ plus `qt_import_qml_plugins`.
 llvmpipe. Every elevation level therefore defines a distinct surface colour *and* border as
 well as a shadow — the UI has to be complete without a single one of them.
 
+**The title bar is drawn by Subixa on native Linux** (`ui/TitleBar.qml`,
+`ui/WindowResizeEdges.qml`), for both the main window and the detached browser. GNOME on
+Wayland draws no frames, so without this Qt supplies one from its decoration plugin: a
+title bar that ignores `Theme`, and a light 1px outline round the window that makes a
+snapped window look a pixel short of the screen edge. Both windows go frameless instead,
+and the plugin is never loaded. Moving and resizing go through `startSystemMove()` and
+`startSystemResize()`, never by following the pointer, so the compositor still runs the
+drag and snapping and tiling behave as they do for a native frame.
+
+Settings → Interface → Title bar picks Auto, Subixa or System. Auto means Subixa's own on
+native Linux (`wayland` or `xcb`) and the system frame on Windows and WSL; `main()`
+decides this and passes it as `ownTitleBarByDefault`. On Windows a frameless window loses
+Snap Layouts unless it also handles `WM_NCHITTEST`, and WSLg's compositor draws its own
+frame. A frameless window has no outside margin to resize from, so the resize zones sit
+inside the window, 4px over the content, and switch off while maximised or fullscreen.
+
 **The subtitle row is the one component with a written brief**: easy to follow, not
 distracting. Four decisions carry it, and they are in `SubtitleRow.qml`'s header comment —
 a 3px accent rail carries the signal while the fill only carries context; no border and no

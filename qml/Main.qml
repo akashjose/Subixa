@@ -21,6 +21,7 @@ ApplicationWindow {
     readonly property int splitHandleWidth: 8
     width: root.defaultPictureWidth + root.defaultPanelWidth + root.splitHandleWidth
     height: root.defaultPictureHeight + transportBar.implicitHeight
+            + (root.ownTitleBar ? Theme.size.titleBarHeight : 0)
     minimumWidth: 680
     minimumHeight: 420
     visible: true
@@ -31,6 +32,23 @@ ApplicationWindow {
            ? "Subixa"
            : root.fileLabel(root.currentFile) + " — Subixa"
     color: Theme.color.bgBase
+
+    // Subixa's own title bar, or the platform's frame. Frameless rather than
+    // decorated-and-hidden, so on Wayland Qt's decoration plugin is not loaded
+    // at all and its light outline goes with it.
+    readonly property bool ownTitleBar: prefs.titleBar === "subixa"
+                                        || (prefs.titleBar === "auto"
+                                            && ownTitleBarByDefault)
+    flags: root.ownTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+
+    // ApplicationWindow lays the header out above the content and takes its
+    // height from the content area, so every sizing function that measures
+    // root.height - video.height counts it without being told.
+    header: TitleBar {
+        window: root
+        title: root.title
+        visible: root.ownTitleBar && !root.fullscreen
+    }
 
     // Playback lives in C++ and is created in main() before the QML engine, so
     // it outlives the video item and its render context. See MpvEngine.
@@ -52,6 +70,7 @@ ApplicationWindow {
     readonly property var shortcutStore: keys
     readonly property var subtitleManager: subs
     readonly property var historyStore: history
+    readonly property var sceneStore: scenes
 
     // ---- persisted preferences -----------------------------------------
     // Written into the same QSettings file PlaybackHistory and ShortcutRegistry
@@ -84,6 +103,9 @@ ApplicationWindow {
         property int savedPictureWidth: -1
         property int savedPictureHeight: -1
         property bool announceResize: true
+        // "auto", "subixa" or "system". Auto resolves per platform in main():
+        // see ownTitleBarByDefault there.
+        property string titleBar: "auto"
 
         property int panelWidth: root.defaultPanelWidth
         property bool panelVisible: true
@@ -130,6 +152,19 @@ ApplicationWindow {
         // reading material, not tooling.
         property bool showActors: true
         property bool followOffOnScroll: true
+
+        // Scene changes. The defaults are the measured best: the graphics card
+        // where it can decode the file, half the cores where it cannot, and
+        // the threshold checked against real cuts.
+        property bool scenesEnabled: true
+        // "auto" | "hardware" | "software"
+        property string sceneDecoder: "auto"
+        // "light" | "balanced" | "full"
+        property string sceneCpuUse: "balanced"
+        // "fewer" | "standard" | "more"
+        property string sceneSensitivity: "standard"
+        // "both" | "cuts" | "activity" | "none"
+        property string seekBarShows: "both"
     }
 
     // Subtitle appearance, applied to mpv rather than to the browser. Its own
@@ -286,12 +321,21 @@ ApplicationWindow {
         prefs.panelVisible = root.panelVisible
         prefs.panelDetached = root.panelDetached
         prefs.panelWidth = dockedPanel.SplitView.preferredWidth
-        if (root.panelDetached) {
-            prefs.detachedX = panelWindow.x
-            prefs.detachedY = panelWindow.y
-            prefs.detachedWidth = panelWindow.width
-            prefs.detachedHeight = panelWindow.height
-        }
+        if (root.panelDetached)
+            root.rememberDetachedGeometry()
+    }
+
+    // The detached browser's geometry, kept whenever that window is about to
+    // go: on quit, and on docking -- which hides the window without closing
+    // it, so a resize made there was otherwise lost at the first dock.
+    // Windowed only, for the same reason as the main window.
+    function rememberDetachedGeometry() {
+        if (panelWindow.visibility !== Window.Windowed)
+            return
+        prefs.detachedX = panelWindow.x
+        prefs.detachedY = panelWindow.y
+        prefs.detachedWidth = panelWindow.width
+        prefs.detachedHeight = panelWindow.height
     }
 
     // ---- services -------------------------------------------------------
@@ -308,7 +352,23 @@ ApplicationWindow {
         rowBackground: Theme.color.bgSurface
         // The tab is the whole selection -- currentTrack is derived from it --
         // so there is nothing else to set here.
-        onLoaded: root.onSubtitlesParsed()
+        onLoaded: {
+            root.onSubtitlesParsed()
+            // After the subtitles, not beside them: both read the whole file,
+            // and the browser is what someone opened the file for.
+            scenes.load(root.currentFile)
+        }
+    }
+
+    // Where the shots change, and how busy the picture is. Scanned in the
+    // background once per file and cached; see SceneScanner.
+    SceneManager {
+        id: scenes
+        objectName: "sceneManager"
+        enabled: prefs.scenesEnabled
+        decoderMode: prefs.sceneDecoder
+        cpuUse: prefs.sceneCpuUse
+        sensitivity: prefs.sceneSensitivity
     }
 
     PlaybackHistory {
@@ -447,6 +507,9 @@ ApplicationWindow {
         root.pendingSubtitleFiles = root.subtitlesForNextOpen
         root.subtitlesForNextOpen = []
 
+        // The outgoing film's cuts must not sit on the incoming one's seek bar
+        // while its subtitles parse.
+        scenes.clear()
         mpv.loadFile(path)
         subs.load(path)
     }
@@ -454,14 +517,24 @@ ApplicationWindow {
     function openFiles(paths) {
         if (!paths || paths.length === 0)
             return
-        if (paths.length === 1) {
-            root.openFile(paths[0])
+        // A folder is the media inside it, whichever way it arrived. Open With
+        // in a file manager hands folders over as arguments, and without this
+        // only a drop expanded them: the same ten folders played when dropped
+        // and were "nothing playable" when opened. Expanded before the count
+        // is taken, so a folder holding one film opens like that one file.
+        var files = playlist.expand(paths)
+        if (files.length === 0) {
+            root.notify("Nothing playable in those folders", "error")
+            return
+        }
+        if (files.length === 1) {
+            root.openFile(files[0])
             return
         }
         // Several files are a queue in the order they were given, not one file
         // and a shrug. The order is kept rather than sorted: someone who names
         // three files in a particular order meant that order.
-        playlist.setFiles(paths)
+        playlist.setFiles(files)
         // setFiles is where a queue is filtered, so several files that are none
         // of them media leave nothing behind and openFile would return without a
         // word. Saying so here, because opening something and having nothing
@@ -902,6 +975,8 @@ ApplicationWindow {
     // true the moment the panel does, which is the whole reason the picture is
     // the anchor.
     function setPanelShown(visible, detached) {
+        if (root.panelDetached && !detached)
+            root.rememberDetachedGeometry()
         var before = root.dockedPanelSpan()
         root.panelVisible = visible
         root.panelDetached = detached
@@ -1054,6 +1129,7 @@ ApplicationWindow {
         // which half broke.
         function onFailed(reason) {
             root.notify("Subtitles: " + reason, "error", "Load a subtitle file…")
+            scenes.load(root.currentFile)
         }
     }
 
@@ -1118,7 +1194,7 @@ ApplicationWindow {
     function dispatch(id) {
         switch (id) {
         case "play-pause": case "play-pause-alt": mpv.togglePause(); break
-        case "stop": mpv.stop(); root.currentFile = ""; subs.clear(); break
+        case "stop": mpv.stop(); root.currentFile = ""; subs.clear(); scenes.clear(); break
         case "speed-up":
             mpv.setSpeed(mpv.speed + prefs.speedStep)
             root.osd(mpv.speed.toFixed(2) + "×"); break
@@ -1139,6 +1215,8 @@ ApplicationWindow {
         case "cue-previous": root.seekToAdjacentCue(-1); break
         case "chapter-next": root.stepChapter(1); break
         case "chapter-previous": root.stepChapter(-1); break
+        case "scene-next": root.stepScene(1); break
+        case "scene-previous": root.stepScene(-1); break
 
         case "volume-up":
             mpv.setVolume(mpv.volume + prefs.volumeStep)
@@ -1261,6 +1339,25 @@ ApplicationWindow {
         // startMsAt already carries the subtitle delay, so this lands where the
         // line is actually spoken rather than where it is stored.
         mpv.seek(lines.startMsAt(row) / 1000)
+    }
+
+    function stepScene(direction) {
+        if (!scenes.enabled) {
+            root.osd("Scene detection is off")
+            return
+        }
+        if (scenes.cuts.length === 0) {
+            root.osd(scenes.busy ? "Still finding scene changes…" : "No scene changes found")
+            return
+        }
+        var target = direction > 0 ? scenes.nextCut(mpv.position)
+                                   : scenes.previousCut(mpv.position)
+        if (target < 0) {
+            root.osd(direction > 0 ? "No later scene change" : "No earlier scene change")
+            return
+        }
+        mpv.seek(target)
+        root.osd("Scene change · " + subs.formatTimestamp(Math.round(target * 1000)))
     }
 
     function stepChapter(direction) {
@@ -1439,6 +1536,7 @@ ApplicationWindow {
             shortcuts: root.shortcutStore
             history: root.historyStore
             manager: root.subtitleManager
+            scenes: root.sceneStore
             qtVersion: qtRuntimeVersion
             onClosing: settingsLoader.active = false
             onSubtitleStyleChanged: root.applySubtitleStyle()
@@ -1496,12 +1594,15 @@ ApplicationWindow {
     // whole track on another is the arrangement this feature exists for.
     Window {
         id: panelWindow
+        // For the headless harness, which resizes it and docks it.
+        objectName: "detachedPanelWindow"
         width: prefs.detachedWidth
         height: prefs.detachedHeight
         minimumWidth: 280
         minimumHeight: 320
         title: "Subtitles — Subixa"
         color: Theme.color.bgSurface
+        flags: root.ownTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         visible: root.panelDetached && root.visible
         // Closing the window is the same statement as pressing Dock.
         onClosing: {
@@ -1516,10 +1617,33 @@ ApplicationWindow {
             }
         }
 
+        TitleBar {
+            id: panelTitleBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            window: panelWindow
+            title: panelWindow.title
+            // Closing it docks it, and a minimised browser is one nobody can
+            // find again from the main window.
+            showMinimize: false
+            visible: root.ownTitleBar
+        }
+
         Loader {
             id: detachedPanel
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.top: panelTitleBar.visible ? panelTitleBar.bottom : parent.top
             sourceComponent: root.panelDetached ? panelComponent : null
+        }
+
+        WindowResizeEdges {
+            anchors.fill: parent
+            z: 1000
+            window: panelWindow
+            active: root.ownTitleBar
         }
     }
 
@@ -1691,6 +1815,11 @@ ApplicationWindow {
                     // this is bounded by the picture.
                     WheelHandler {
                         id: volumeWheel
+                        // Touchpads too, and not only for trackpads: Qt on
+                        // Wayland can report a mouse wheel as coming from the
+                        // seat's touchpad device, and the default (mice only)
+                        // then declines every notch.
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
 
                         // A mouse notch is 120 units, but a trackpad and a
                         // high-resolution mouse send a stream of much smaller
@@ -1840,6 +1969,16 @@ ApplicationWindow {
         }
     }
 
+    // Above everything, the header included: the top edge of the window is the
+    // title bar's top edge.
+    WindowResizeEdges {
+        parent: root.Overlay.overlay
+        anchors.fill: parent
+        z: 1000
+        window: root
+        active: root.ownTitleBar
+    }
+
     // The transport bar itself, parented to whichever slot is live. In a window
     // it sits under the video; in fullscreen it floats over the bottom of it.
     TransportBar {
@@ -1855,6 +1994,8 @@ ApplicationWindow {
         mpv: root.mpv
         lines: root.linesModel
         playlist: root.queue
+        scenes: root.sceneStore
+        sceneDisplay: root.prefsStore.seekBarShows
         shortcuts: root.shortcutStore
         overVideo: root.fullscreen
         panelVisible: root.panelVisible

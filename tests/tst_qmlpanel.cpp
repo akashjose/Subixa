@@ -69,11 +69,14 @@ private slots:
     void followOffLeavesTheViewAlone();
     void openingAFileQueuesItsFolder();
     void aDroppedSetBecomesTheQueue();
+    void openWithFoldersQueuesTheirMedia();
+    void seekingBetweenFilesIsNotAnError();
     void remembersTheTrackPerFile();
     void resumeToggleOffIgnoresAStoredPosition();
     void subtitleToggleOffOpensOnTheDefaultTrack();
     void speakerNamesShowWhenTheTrackCarriesThem();
     void detachingKeepsTheViewState();
+    void dockingKeepsTheDetachedSize();
     void rowHeightFollowsItsTextBothWays();
     void themeReachesBothWindows();
 
@@ -470,6 +473,50 @@ void TstQmlPanel::aDroppedSetBecomesTheQueue()
     QCOMPARE(playlist->property("count").toInt(), 2);
 }
 
+void TstQmlPanel::openWithFoldersQueuesTheirMedia()
+{
+    // What a file manager's Open With passes for two selected folders: the
+    // folders themselves, as arguments. A drop expanded them; this path did
+    // not, and said "nothing playable".
+    const QString showA = m_home.filePath(QStringLiteral("showA"));
+    const QString showB = m_home.filePath(QStringLiteral("showB"));
+    QDir().mkpath(showA);
+    QDir().mkpath(showB);
+    const QString a1 = showA + QStringLiteral("/a1.mkv");
+    const QString a2 = showA + QStringLiteral("/a2.mkv");
+    const QString b1 = showB + QStringLiteral("/b1.mkv");
+    for (const QString &copy : {a1, a2, b1})
+        QVERIFY(QFile::copy(fixture(QStringLiteral("subs.mkv")), copy));
+
+    QSignalSpy parsed(named(m_root, "subtitleManager"), SIGNAL(loaded()));
+    const QStringList folders{showA, showB};
+    QVERIFY(QMetaObject::invokeMethod(m_root, "openFiles",
+                                      Q_ARG(QVariant, QVariant(folders))));
+    QVERIFY(parsed.wait(20000));
+
+    QObject *playlist = named(m_root, "playlist");
+    QVERIFY(playlist);
+    QCOMPARE(playlist->property("files").toStringList(), (QStringList{a1, a2, b1}));
+    QCOMPARE(m_root->property("currentFile").toString(), a1);
+}
+
+void TstQmlPanel::seekingBetweenFilesIsNotAnError()
+{
+    // A held L runs off the end of one file into the next, and the key repeat
+    // lands while the next is loading. mpv refuses that seek; the player must
+    // not turn the refusal into an error banner.
+    QSignalSpy failed(m_mpv.get(), &MpvEngine::commandFailed);
+    QSignalSpy parsed(named(m_root, "subtitleManager"), SIGNAL(loaded()));
+    QMetaObject::invokeMethod(m_root, "openFile",
+                              Q_ARG(QVariant, queueFolderFile(QStringLiteral("ep1.mkv"))));
+    m_mpv->seekRelative(10);
+    m_mpv->seek(30);
+    QVERIFY(parsed.wait(20000));
+    for (const QList<QVariant> &call : std::as_const(failed))
+        qWarning() << "command failed:" << call;
+    QVERIFY(failed.isEmpty());
+}
+
 void TstQmlPanel::remembersTheTrackPerFile()
 {
     // Stand in for "the reader picked the French track last time". Writing it
@@ -659,6 +706,34 @@ void TstQmlPanel::detachingKeepsTheViewState()
     QCOMPARE(named(m_root, "trackTabs")->property("currentIndex").toInt(), 1);
     QCOMPARE(named(m_root, "searchField")->property("text").toString(),
              QStringLiteral("albatross"));
+}
+
+// Docking hides the detached window rather than closing it, so nothing on the
+// way out of it saved its size, and the quit-time save skips a docked panel. A
+// resize made there was lost at the first dock.
+void TstQmlPanel::dockingKeepsTheDetachedSize()
+{
+    QVERIFY(openFixture(QStringLiteral("subs.mkv")));
+
+    QVERIFY(QMetaObject::invokeMethod(m_root, "setPanelShown",
+                                      Q_ARG(QVariant, true), Q_ARG(QVariant, true)));
+    QTRY_VERIFY(panel() != nullptr);
+
+    QObject *window = named(m_root, "detachedPanelWindow");
+    QVERIFY(window);
+    QTRY_VERIFY(window->property("visible").toBool());
+    window->setProperty("width", 733);
+    window->setProperty("height", 911);
+    QTRY_COMPARE(window->property("width").toInt(), 733);
+
+    QVERIFY(QMetaObject::invokeMethod(m_root, "setPanelShown",
+                                      Q_ARG(QVariant, true), Q_ARG(QVariant, false)));
+    QTRY_VERIFY(!m_root->property("panelDetached").toBool());
+
+    QObject *prefs = m_root->property("prefsStore").value<QObject *>();
+    QVERIFY(prefs);
+    QCOMPARE(prefs->property("detachedWidth").toInt(), 733);
+    QCOMPARE(prefs->property("detachedHeight").toInt(), 911);
 }
 
 // A row must be as tall as its cue needs *now*, not as tall as the tallest

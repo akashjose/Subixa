@@ -212,6 +212,14 @@ QtObject {
         readonly property int transportHeight: 48
         readonly property int seekStripHeight: 20
         readonly property int panelHeaderHeight: 40
+        // The custom title bar. Holds iconButtonSm controls with room around
+        // them, and matches the panel header's weight without competing with it.
+        readonly property int titleBarHeight: 36
+        // The invisible resize zones of a frameless window. They sit inside the
+        // window, over content, so they are kept thin; a corner is larger
+        // because a diagonal is the harder one to hit.
+        readonly property int resizeEdge: 4
+        readonly property int resizeCorner: 12
         // The widest a track tab's label gets before it elides. A release
         // name as a label is wider than the whole panel.
         readonly property int tabLabelMax: 160

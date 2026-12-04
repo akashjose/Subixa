@@ -171,7 +171,7 @@ endif()
 
 if(WIN32)
     subixa_import_library(mpv mpv/client.h mpv)
-    subixa_import_library(ffmpeg libavformat/avformat.h avformat avcodec avutil)
+    subixa_import_library(ffmpeg libavformat/avformat.h avformat avcodec avutil avfilter)
 else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
@@ -179,6 +179,9 @@ else()
         libavformat
         libavcodec
         libavutil
+        # The scene scan shrinks frames on the graphics card with scale_vaapi,
+        # and only a filter graph reaches that.
+        libavfilter
     )
     add_library(Subixa::mpv ALIAS PkgConfig::MPV)
     add_library(Subixa::ffmpeg ALIAS PkgConfig::FFMPEG)
@@ -241,6 +244,14 @@ set(SUBIXA_APP_SOURCES
     src/PaintedText.h
     src/GraphicsSetup.cpp
     src/GraphicsSetup.h
+    src/SceneDetector.cpp
+    src/SceneDetector.h
+    src/SceneCache.cpp
+    src/SceneCache.h
+    src/SceneScanner.cpp
+    src/SceneScanner.h
+    src/SceneManager.cpp
+    src/SceneManager.h
 )
 
 # The QML files, likewise declared once. tst_qmlpanel re-declares the module
@@ -279,6 +290,8 @@ set(SUBIXA_QML_FILES
     qml/ui/SectionCard.qml
     qml/ui/FormRow.qml
     qml/ui/ColorSwatch.qml
+    qml/ui/TitleBar.qml
+    qml/ui/WindowResizeEdges.qml
 )
 
 qt_add_executable(subixa
@@ -472,6 +485,18 @@ target_compile_definitions(tst_searchproxy PRIVATE
 target_link_libraries(tst_searchproxy PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test Subixa::ffmpeg)
 
+# Scene detection: the cut picker on synthetic frames, the cache, and a real
+# scan of a fixture whose cuts are known. The scan runs whichever decoder the
+# machine has, and on a machine with no graphics card that is the fallback.
+qt_add_executable(tst_scenes tests/tst_scenes.cpp
+    src/SceneDetector.cpp src/SceneCache.cpp src/SceneScanner.cpp
+    src/SceneManager.cpp src/SubtitleCache.cpp)
+target_include_directories(tst_scenes PRIVATE src)
+target_compile_definitions(tst_scenes PRIVATE
+    SUBIXA_TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
+target_link_libraries(tst_scenes PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test Subixa::ffmpeg)
+
 # The golden-file check over the committed corpus. Separate from tst_subtitles
 # because it is the only suite whose inputs are bytes in git rather than media
 # muxed at test time -- which is what lets a Linux result and a Windows result be
@@ -541,7 +566,7 @@ target_link_libraries(tst_qmlpanel PRIVATE
 # with warnings off while the tree was described as clean under -Wall -Wextra.
 foreach(t tst_playbackhistory tst_playlist tst_shortcuts tst_subtitles
           tst_mpvtracks tst_qmlpanel tst_conformance tst_searchproxy tst_assstyles
-          tst_settingsservice)
+          tst_settingsservice tst_scenes)
     target_compile_options(${t} PRIVATE -Wall -Wextra)
 endforeach()
 
@@ -555,9 +580,10 @@ add_test(NAME conformance COMMAND tst_conformance)
 add_test(NAME searchproxy COMMAND tst_searchproxy)
 add_test(NAME assstyles COMMAND tst_assstyles)
 add_test(NAME settingsservice COMMAND tst_settingsservice)
+add_test(NAME scenes COMMAND tst_scenes)
 
 # None of these needs a display; make sure they never try to open one.
-set_tests_properties(subtitles mpvtracks playbackhistory playlist shortcuts conformance searchproxy assstyles settingsservice PROPERTIES
+set_tests_properties(subtitles mpvtracks playbackhistory playlist shortcuts conformance searchproxy assstyles settingsservice scenes PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=minimal"
     TIMEOUT 120
 )
@@ -588,6 +614,9 @@ set_tests_properties(subtitles PROPERTIES REQUIRED_FILES
 
 set_tests_properties(mpvtracks PROPERTIES REQUIRED_FILES
     "${SUBIXA_TESTDATA}/subs.mkv;${SUBIXA_TESTDATA}/en.srt;${SUBIXA_TESTDATA}/sidecar.srt")
+
+set_tests_properties(scenes PROPERTIES REQUIRED_FILES
+    "${SUBIXA_TESTDATA}/cuts.mkv")
 
 set_tests_properties(qmlpanel PROPERTIES REQUIRED_FILES
     "${SUBIXA_TESTDATA}/subs.mkv")

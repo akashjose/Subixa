@@ -347,6 +347,8 @@ private:
     bool m_endOfFile = false;
     // Between START_FILE and FILE_LOADED the track list is incomplete.
     bool m_fileLoaded = false;
+    // True when a file is loaded and a seek has something to act on.
+    bool seekable() const;
     bool m_softwareRendering = false;
     QString m_rendererName;
     bool m_rendererKnown = false;

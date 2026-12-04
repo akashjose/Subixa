@@ -33,14 +33,6 @@ bool isSoftwareRenderer(const QString &renderer)
            || lower.contains(QLatin1String("software"));
 }
 
-bool runningUnderWsl()
-{
-    QFile osrelease(QStringLiteral("/proc/sys/kernel/osrelease"));
-    if (!osrelease.open(QIODevice::ReadOnly))
-        return false;
-    return osrelease.readAll().toLower().contains("microsoft");
-}
-
 // The pieces D3D12 passthrough needs. All three ship with WSL and a current
 // Mesa, but a machine missing any of them would fail to create a context at all
 // -- and a forced GALLIUM_DRIVER does not fall back, it just fails.
@@ -66,6 +58,14 @@ QString cacheKey()
 }  // namespace
 
 namespace GraphicsSetup {
+
+bool runningUnderWsl()
+{
+    QFile osrelease(QStringLiteral("/proc/sys/kernel/osrelease"));
+    if (!osrelease.open(QIODevice::ReadOnly))
+        return false;
+    return osrelease.readAll().toLower().contains("microsoft");
+}
 
 bool isProbeRequest(int argc, char *argv[])
 {

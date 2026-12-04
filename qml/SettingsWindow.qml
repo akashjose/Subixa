@@ -25,6 +25,9 @@ Window {
     // live in PlaybackHistory's groups, not in the QML Settings block.
     required property var history
     required property var manager
+    // The SceneManager, for its status line and rescan(). The settings
+    // themselves are in `prefs`; Main.qml binds the manager to them.
+    required property var scenes
     // qVersion() from C++, because QML cannot ask: Qt.application.version is
     // this application's version, which is how the About card once printed
     // "Built on Qt 0.5.0" without anyone noticing it was wrong.
@@ -342,6 +345,102 @@ Window {
                                 value: win.mpv.videoAdjustment(modelData.key)
                                 onMoved: win.mpv.setVideoAdjustment(modelData.key, value)
                             }
+                        }
+                    }
+                }
+
+                // Every row here is a trade someone may want to make the
+                // other way. The defaults are the measured best, so most
+                // people never open this.
+                SectionCard {
+                    visible: win.page === 0
+                    title: "Scene changes"
+
+                    FormRow {
+                        label: "Find scene changes"
+                        help: "Scans each film once in the background, after "
+                              + "its subtitles, and marks where the shots cut. "
+                              + "H and ; jump between them."
+                        readout: win.scenes.status
+                        AppSwitch {
+                            checked: win.prefs.scenesEnabled
+                            onToggled: win.prefs.scenesEnabled = checked
+                        }
+                    }
+
+                    FormRow {
+                        label: "Decode with"
+                        help: "Automatic uses the graphics card and falls back "
+                              + "to the processor when the card cannot decode "
+                              + "the file. Graphics card only never loads the "
+                              + "processor, and skips files the card cannot "
+                              + "take. Takes effect on the next file, or rescan."
+                        enabled: win.prefs.scenesEnabled
+                        Segmented {
+                            options: [{ label: "Automatic", value: "auto" },
+                                      { label: "Graphics card", value: "hardware" },
+                                      { label: "Processor", value: "software" }]
+                            value: win.prefs.sceneDecoder
+                            onActivated: (v) => win.prefs.sceneDecoder = v
+                        }
+                    }
+
+                    FormRow {
+                        label: "Processor use"
+                        help: "When the processor decodes: how many cores the "
+                              + "scan may take. Light keeps playback smooth on a "
+                              + "small machine; Full finishes a film soonest."
+                        enabled: win.prefs.scenesEnabled
+                                 && win.prefs.sceneDecoder !== "hardware"
+                        Segmented {
+                            options: [{ label: "Light", value: "light" },
+                                      { label: "Balanced", value: "balanced" },
+                                      { label: "Full", value: "full" }]
+                            value: win.prefs.sceneCpuUse
+                            onActivated: (v) => win.prefs.sceneCpuUse = v
+                        }
+                    }
+
+                    FormRow {
+                        label: "Sensitivity"
+                        help: "More finds soft cuts between two dark shots, "
+                              + "and also marks some flashes and fast pans. "
+                              + "Applies at once, with no rescan."
+                        enabled: win.prefs.scenesEnabled
+                        Segmented {
+                            options: [{ label: "Fewer", value: "fewer" },
+                                      { label: "Standard", value: "standard" },
+                                      { label: "More", value: "more" }]
+                            value: win.prefs.sceneSensitivity
+                            onActivated: (v) => win.prefs.sceneSensitivity = v
+                        }
+                    }
+
+                    FormRow {
+                        label: "Seek bar shows"
+                        help: "Cuts are ticks on the bar. Activity is a band "
+                              + "behind it that swells where the picture is busy."
+                        enabled: win.prefs.scenesEnabled
+                        Segmented {
+                            options: [{ label: "Both", value: "both" },
+                                      { label: "Cuts", value: "cuts" },
+                                      { label: "Activity", value: "activity" },
+                                      { label: "Neither", value: "none" }]
+                            value: win.prefs.seekBarShows
+                            onActivated: (v) => win.prefs.seekBarShows = v
+                        }
+                    }
+
+                    FormRow {
+                        label: "Scan this file again"
+                        help: "Forgets the saved scan and decodes the film again "
+                              + "with the settings above."
+                        enabled: win.prefs.scenesEnabled && win.player.currentFile !== ""
+                                 && !win.scenes.busy
+                        TextButton {
+                            text: "Rescan"
+                            variant: "tonal"
+                            onClicked: win.scenes.rescan()
                         }
                     }
                 }
@@ -941,6 +1040,21 @@ Window {
                         AppSwitch {
                             checked: win.prefs.rememberGeometry
                             onToggled: win.prefs.rememberGeometry = checked
+                        }
+                    }
+
+                    FormRow {
+                        label: "Title bar"
+                        help: "Subixa draws one in its own colours. System uses "
+                              + "the desktop's frame instead. Auto picks Subixa's "
+                              + "on Linux, and the system frame on Windows and "
+                              + "WSL, where the system's snapping features need it."
+                        Segmented {
+                            options: [{ label: "Auto", value: "auto" },
+                                      { label: "Subixa", value: "subixa" },
+                                      { label: "System", value: "system" }]
+                            value: win.prefs.titleBar
+                            onActivated: (v) => win.prefs.titleBar = v
                         }
                     }
 
