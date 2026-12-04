@@ -1047,8 +1047,8 @@ Window {
                         label: "Title bar"
                         help: "Subixa draws one in its own colours. System uses "
                               + "the desktop's frame instead. Auto picks Subixa's "
-                              + "on Linux, and the system frame on Windows and "
-                              + "WSL, where the system's snapping features need it."
+                              + "on Linux and Windows, and the system frame on "
+                              + "WSL, whose compositor draws its own."
                         Segmented {
                             options: [{ label: "Auto", value: "auto" },
                                       { label: "Subixa", value: "subixa" },

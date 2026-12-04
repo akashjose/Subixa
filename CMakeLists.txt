@@ -252,6 +252,8 @@ set(SUBIXA_APP_SOURCES
     src/SceneScanner.h
     src/SceneManager.cpp
     src/SceneManager.h
+    src/NativeFrame.cpp
+    src/NativeFrame.h
 )
 
 # The QML files, likewise declared once. tst_qmlpanel re-declares the module
@@ -545,6 +547,12 @@ qt_add_qml_module(tst_qmlpanel
     VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qmltest/Subixa
     QML_FILES ${SUBIXA_QML_FILES}
+)
+# The title bar shows the application icon from here, so the harness needs it
+# as much as the app does.
+qt_add_resources(tst_qmlpanel "subixa_icon"
+    PREFIX "/"
+    FILES icons/subixa.svg
 )
 target_include_directories(tst_qmlpanel PRIVATE src)
 target_compile_definitions(tst_qmlpanel PRIVATE

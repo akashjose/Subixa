@@ -44,7 +44,8 @@ bool isProbeRequest(int argc, char *argv[]);
 int runProbe();
 
 // True inside WSL, from the kernel's release string. Also decides the title
-// bar's default: WSLg's compositor frames windows itself.
+// bar's default: WSLg's compositor frames windows itself, so WSL is the one
+// platform where Auto keeps the system frame.
 bool runningUnderWsl();
 
 }  // namespace GraphicsSetup

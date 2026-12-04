@@ -39,7 +39,12 @@ ApplicationWindow {
     readonly property bool ownTitleBar: prefs.titleBar === "subixa"
                                         || (prefs.titleBar === "auto"
                                             && ownTitleBarByDefault)
-    flags: root.ownTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+    // On Windows the window keeps its system style either way, and the title
+    // bar's NativeFrame takes the caption away underneath it: a frameless
+    // window there loses Snap Layouts, the system menu and native resizing.
+    readonly property bool framelessTitleBar: root.ownTitleBar
+                                              && Qt.platform.os !== "windows"
+    flags: root.framelessTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
 
     // ApplicationWindow lays the header out above the content and takes its
     // height from the content area, so every sizing function that measures
@@ -47,6 +52,7 @@ ApplicationWindow {
     header: TitleBar {
         window: root
         title: root.title
+        owned: root.ownTitleBar
         visible: root.ownTitleBar && !root.fullscreen
     }
 
@@ -1602,7 +1608,7 @@ ApplicationWindow {
         minimumHeight: 320
         title: "Subtitles — Subixa"
         color: Theme.color.bgSurface
-        flags: root.ownTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+        flags: root.framelessTitleBar ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
         visible: root.panelDetached && root.visible
         // Closing the window is the same statement as pressing Dock.
         onClosing: {
@@ -1627,6 +1633,9 @@ ApplicationWindow {
             // Closing it docks it, and a minimised browser is one nobody can
             // find again from the main window.
             showMinimize: false
+            // The setting rather than the bar's visibility, which also drops
+            // while the panel is docked and the window hidden.
+            owned: root.ownTitleBar
             visible: root.ownTitleBar
         }
 
@@ -1643,7 +1652,7 @@ ApplicationWindow {
             anchors.fill: parent
             z: 1000
             window: panelWindow
-            active: root.ownTitleBar
+            active: root.framelessTitleBar
         }
     }
 
@@ -1976,7 +1985,7 @@ ApplicationWindow {
         anchors.fill: parent
         z: 1000
         window: root
-        active: root.ownTitleBar
+        active: root.framelessTitleBar
     }
 
     // The transport bar itself, parented to whichever slot is live. In a window

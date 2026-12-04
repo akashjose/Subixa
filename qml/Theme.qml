@@ -215,6 +215,9 @@ QtObject {
         // The custom title bar. Holds iconButtonSm controls with room around
         // them, and matches the panel header's weight without competing with it.
         readonly property int titleBarHeight: 36
+        // The application icon at the start of the title bar, at the size a
+        // Windows caption draws it.
+        readonly property int titleBarIcon: 16
         // The invisible resize zones of a frameless window. They sit inside the
         // window, over content, so they are kept thin; a corner is larger
         // because a diagonal is the harder one to hit.

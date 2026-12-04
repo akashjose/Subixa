@@ -28,6 +28,13 @@ T.Button {
     property int size: Theme.size.iconButton
     property int iconSize: Math.round(size * 0.58)
     property int radius: Theme.radius.md
+    // Hover and press supplied from outside, for a button whose pointer events
+    // never reach it: the title bar's maximise button on Windows, where the
+    // system owns the pointer over it so that Snap Layouts can open.
+    property bool externalHover: false
+    property bool externalPress: false
+    readonly property bool _hovered: control.hovered || control.externalHover
+    readonly property bool _pressed: control.pressed || control.externalPress
 
     implicitWidth: size
     implicitHeight: size
@@ -37,15 +44,15 @@ T.Button {
         if (!control.enabled)
             return variant === "accent" ? Theme.color.accentDisabled : "transparent"
         if (variant === "accent")
-            return control.pressed ? Theme.color.accentPressed
-                 : control.hovered ? Theme.color.accentHover
-                                   : Theme.color.accent
+            return control._pressed ? Theme.color.accentPressed
+                 : control._hovered ? Theme.color.accentHover
+                                    : Theme.color.accent
         if (control.checked)
-            return control.hovered ? Theme.color.bgSelectedHover
-                                   : Theme.color.accentSubtle
-        if (control.pressed)
+            return control._hovered ? Theme.color.bgSelectedHover
+                                    : Theme.color.accentSubtle
+        if (control._pressed)
             return Theme.color.bgPressed
-        if (control.hovered)
+        if (control._hovered)
             return variant === "tonal" ? Theme.color.bgSelected : Theme.color.bgHover
         return variant === "tonal" ? Theme.color.bgPressed : "transparent"
     }
@@ -56,10 +63,10 @@ T.Button {
         if (variant === "accent")
             return Theme.color.onAccent
         if (variant === "danger")
-            return control.hovered ? Theme.color.error : Theme.color.textSecondary
+            return control._hovered ? Theme.color.error : Theme.color.textSecondary
         if (control.checked)
             return Theme.color.accentText
-        if (control.hovered || control.pressed)
+        if (control._hovered || control._pressed)
             return Theme.color.textPrimary
         return Theme.color.textSecondary
     }
@@ -110,7 +117,7 @@ T.Button {
         }
     }
 
-    scale: control.pressed ? 0.94 : 1.0
+    scale: control._pressed ? 0.94 : 1.0
     Behavior on scale {
         NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
     }
