@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0](https://github.com/akashjose/Subixa/compare/v0.7.2...v0.8.0) (2026-12-04)
+
+
+### Features
+
+* **scenes:** find scene changes and show them on the seek bar ([226d387](https://github.com/akashjose/Subixa/commit/226d3870629dadda6fb2bc924593d6b04c481b8e))
+* **scenes:** find scene changes and show them on the seek bar ([22d6d3f](https://github.com/akashjose/Subixa/commit/22d6d3f59ca7bf2706817462c4ddaa75f2be50b5))
+* **ui:** draw a themed title bar on native Linux ([9b6cf0b](https://github.com/akashjose/Subixa/commit/9b6cf0b4ed819ee53637c2e52dfaa9dd6b4cfcab))
+* **ui:** draw the themed title bar on Windows ([15b7623](https://github.com/akashjose/Subixa/commit/15b762339448f8fce6faab45143de6f27e7c5142))
+* **ui:** draw the themed title bar on Windows ([c8a8812](https://github.com/akashjose/Subixa/commit/c8a8812cdeb29133cae8f6a452735d412aed4f44))
+
+
+### Fixes
+
+* **input:** accept wheel events that come from a touchpad device ([ea2bb7d](https://github.com/akashjose/Subixa/commit/ea2bb7d23b1f65bc056c5e88a04e7076e715f23f))
+* **panel:** keep the detached window size when the panel docks ([ad95c9c](https://github.com/akashjose/Subixa/commit/ad95c9cd3fd93ce646e2bc1c8829889fd7a3e67f))
+* **playback:** ignore seeks while the next file loads ([563ab3b](https://github.com/akashjose/Subixa/commit/563ab3b5fa17db50e0dba5aa8eecb2c4f1c74c01))
+* **playlist:** play the media in folders opened with the player ([d5fdd7f](https://github.com/akashjose/Subixa/commit/d5fdd7f2cc2f9ed2abdd0138f6f27bbb1238a657))
+
 ## [0.7.2](https://github.com/akashjose/Subixa/compare/v0.7.1...v0.7.2) (2026-09-23)
 
 
