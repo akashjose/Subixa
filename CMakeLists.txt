@@ -369,6 +369,11 @@ target_link_libraries(subixa PRIVATE
     Subixa::mpv
     Subixa::ffmpeg
 )
+# NativeFrame sets the window border's colour and reads the visible frame
+# through the desktop compositor.
+if(WIN32)
+    target_link_libraries(subixa PRIVATE dwmapi)
+endif()
 
 # Warnings on. The tree is clean at this level and staying that way is cheaper
 # than getting back to it.
@@ -568,6 +573,9 @@ target_link_libraries(tst_qmlpanel PRIVATE
     Subixa::mpv
     Subixa::ffmpeg
 )
+if(WIN32)
+    target_link_libraries(tst_qmlpanel PRIVATE dwmapi)
+endif()
 
 # The same warnings the app target gets. tst_qmlpanel recompiles the entire app
 # source list, so without this more than half of what compiles here was built

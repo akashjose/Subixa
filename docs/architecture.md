@@ -184,6 +184,20 @@ button, so `NativeFrame` passes its hover and press to the QML button and runs t
 itself. It consumes the press, captures the mouse to see the release, and acts only if the
 release lands back on the button.
 
+Two details make a window placed against the screen edge look flush. Windows 11 draws a
+1px border round every window that is not maximised, and with the caption gone its top row
+lies over the title bar. In light mode that border is grey, which a light native caption
+hides and our dark bar does not, so a window at the top of the screen looked a pixel short
+of it. `NativeFrame` sets `DWMWA_BORDER_COLOR` to the bar's colour instead. Second,
+Windows stops a dragged window only at the top edge; on the others it ends wherever it is
+let go, which by hand is rarely exactly on the edge. During a drag `NativeFrame` adjusts
+each `WM_WINDOWPOSCHANGING` to pull the visible frame onto an edge of the work area once
+it is within 10px (scaled with the display), as GNOME and KDE do. A drag that goes further
+moves past the edge as before, and an edge another monitor continues past does not catch,
+so crossing screens has no hitch. `WM_MOVING` would be the obvious message, and a caption
+drag on Windows 11 was measured never to send it. Native Windows applications do not do
+this; it is a deliberate addition.
+
 Qt stays consistent through this because it measures its frame margins from the real
 window and client rectangles. Qt 6.11's own `Qt::ExpandedClientAreaHint` looks like the
 same feature and is not usable on Windows: it lays the content out 6px wider than the

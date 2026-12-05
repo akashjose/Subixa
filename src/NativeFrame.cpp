@@ -8,6 +8,9 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QList>
 
+#include <algorithm>
+#include <cstdlib>
+
 // After the Qt headers, with both guards: see main.cpp.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -17,6 +20,7 @@
 #endif
 #include <windows.h>
 #include <windowsx.h>
+#include <dwmapi.h>
 #endif
 
 #ifdef Q_OS_WIN
@@ -86,6 +90,12 @@ int frameThickness(HWND hwnd)
     return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)
            + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
 }
+
+// How near a screen edge, in pixels at 100% scaling, a dragged window's visible
+// edge must come before it is pulled onto it. Far enough to catch a window let
+// go by hand, near enough that a window meant to overhang the edge is not held
+// back: dragged further, it moves past as before.
+constexpr int kEdgeSnapDistance = 10;
 
 bool itemContains(const QQuickItem *item, const QPointF &scenePoint)
 {
@@ -187,6 +197,15 @@ void NativeFrame::setCloseButton(QQuickItem *item)
     emit itemsChanged();
 }
 
+void NativeFrame::setBorderColor(const QColor &color)
+{
+    if (m_borderColor == color)
+        return;
+    m_borderColor = color;
+    applyBorderColor();
+    emit borderColorChanged();
+}
+
 bool NativeFrame::engaged() const
 {
     return supported() && m_active && m_window;
@@ -230,6 +249,86 @@ void NativeFrame::refreshFrame()
     // A maximised or fullscreen window is sized by the system, not by us.
     if (!(states & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized)))
         m_window->setGeometry(before);
+
+    applyBorderColor();
+#endif
+}
+
+void NativeFrame::applyBorderColor()
+{
+#ifdef Q_OS_WIN
+    if (!m_window || !m_window->handle())
+        return;
+    const HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
+    COLORREF color = DWMWA_COLOR_DEFAULT;
+    if (m_registered && m_borderColor.isValid())
+        color = RGB(m_borderColor.red(), m_borderColor.green(), m_borderColor.blue());
+    // Fails on Windows 10, which has no such attribute and no coloured border
+    // to change.
+    DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color, sizeof(color));
+#endif
+}
+
+void NativeFrame::snapToScreenEdges(void *windowRect) const
+{
+#ifdef Q_OS_WIN
+    auto *proposed = static_cast<RECT *>(windowRect);
+    const HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
+
+    // The window rectangle includes the invisible resize margins. What has to
+    // meet the screen edge is the visible frame inside them, and the distance
+    // between the two does not change while the window moves.
+    RECT window;
+    RECT frame;
+    if (!GetWindowRect(hwnd, &window)
+        || FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &frame,
+                                        sizeof(frame))))
+        return;
+    const RECT visible{proposed->left + (frame.left - window.left),
+                       proposed->top + (frame.top - window.top),
+                       proposed->right - (window.right - frame.right),
+                       proposed->bottom - (window.bottom - frame.bottom)};
+
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfoW(MonitorFromRect(&visible, MONITOR_DEFAULTTONEAREST), &monitor))
+        return;
+    const RECT &screen = monitor.rcMonitor;
+    // The target is the work area, so the bottom edge meets the taskbar rather
+    // than slides under it.
+    const RECT &work = monitor.rcWork;
+    const int reach = MulDiv(kEdgeSnapDistance, static_cast<int>(GetDpiForWindow(hwnd)), 96);
+
+    // An edge that another monitor continues past is a seam to cross, not an
+    // edge to stop at: catching there would put a hitch in every drag from one
+    // screen to the next. The probe sits just outside the monitor, level with
+    // the window where the window overlaps it.
+    const LONG probeX = std::clamp((visible.left + visible.right) / 2, screen.left,
+                                   screen.right - 1);
+    const LONG probeY = std::clamp((visible.top + visible.bottom) / 2, screen.top,
+                                   screen.bottom - 1);
+    const auto outerEdge = [](LONG x, LONG y) {
+        return MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONULL) == nullptr;
+    };
+    const auto withinReach = [reach](LONG edge, LONG target) {
+        return std::abs(edge - target) <= reach;
+    };
+
+    LONG dx = 0;
+    if (withinReach(visible.left, work.left) && outerEdge(screen.left - 1, probeY))
+        dx = work.left - visible.left;
+    else if (withinReach(visible.right, work.right) && outerEdge(screen.right, probeY))
+        dx = work.right - visible.right;
+
+    LONG dy = 0;
+    if (withinReach(visible.top, work.top) && outerEdge(probeX, screen.top - 1))
+        dy = work.top - visible.top;
+    else if (withinReach(visible.bottom, work.bottom) && outerEdge(probeX, screen.bottom))
+        dy = work.bottom - visible.bottom;
+
+    OffsetRect(proposed, dx, dy);
+#else
+    Q_UNUSED(windowRect);
 #endif
 }
 
@@ -326,6 +425,47 @@ bool NativeFrame::handleNativeMessage(void *message, qintptr *result)
     case WM_NCHITTEST:
         *result = hitTestAt(GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam));
         return true;
+
+    // The first point at which the window certainly has a native handle to
+    // set the border on. The QWindow's visibleChanged comes too early for it.
+    case WM_SHOWWINDOW:
+        if (msg->wParam)
+            applyBorderColor();
+        return false;
+
+    // The user's drag or resize, from start to finish.
+    case WM_ENTERSIZEMOVE:
+        m_inSizeMove = true;
+        return false;
+    case WM_EXITSIZEMOVE:
+        m_inSizeMove = false;
+        return false;
+
+    // A drag reaches the window as one of these per step, with the window
+    // rectangle it is about to take, which the receiver may change. WM_MOVING
+    // would be the obvious message, and measured on Windows 11 a caption drag
+    // never sends it. Only a move of the user's counts: a resize changes the
+    // size too, and so does Aero Snap, and neither is ours to adjust. Not
+    // consumed, so Qt and the system still see the corrected position.
+    case WM_WINDOWPOSCHANGING: {
+        if (!m_inSizeMove || !msg->lParam)
+            return false;
+        auto *pos = reinterpret_cast<WINDOWPOS *>(msg->lParam);
+        if (pos->flags & SWP_NOMOVE)
+            return false;
+        RECT current;
+        if (!GetWindowRect(hwnd, &current))
+            return false;
+        const int width = current.right - current.left;
+        const int height = current.bottom - current.top;
+        if (!(pos->flags & SWP_NOSIZE) && (pos->cx != width || pos->cy != height))
+            return false;
+        RECT proposed{pos->x, pos->y, pos->x + width, pos->y + height};
+        snapToScreenEdges(&proposed);
+        pos->x = proposed.left;
+        pos->y = proposed.top;
+        return false;
+    }
 
     // Over HTMAXBUTTON the pointer is in the non-client area as far as Windows
     // is concerned, so these arrive instead of the client messages QML would
