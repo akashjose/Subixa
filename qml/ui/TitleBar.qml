@@ -58,6 +58,10 @@ Rectangle {
         minimizeButton: minimizeControl
         maximizeButton: maximizeControl
         closeButton: closeControl
+        // The bar's own colour, so the border's top row, which lies over the
+        // bar, disappears into it rather than reading as a gap at the screen
+        // edge.
+        borderColor: control.color
         onMaximizeClicked: if (control.showMaximize) control.toggleMaximized()
     }
 
